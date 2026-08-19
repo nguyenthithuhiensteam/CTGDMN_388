@@ -1361,6 +1361,7 @@ function licenseModeText(mode){
 }
 function updateLicenseBadge(){
   var badge=document.getElementById('license-badge'); if(!badge) return;
+  if(!IS_DESKTOP_APP){ badge.style.display='none'; return; }
   var active=!!LICENSE_STATUS.activated;
   badge.classList.toggle('active',active);
   badge.classList.toggle('demo',!active);
@@ -1368,16 +1369,18 @@ function updateLicenseBadge(){
   badge.title=LICENSE_STATUS.message||'';
 }
 function renderLicenseNotice(){
-  if(LICENSE_STATUS.activated) return '';
+  if(!IS_DESKTOP_APP||LICENSE_STATUS.activated) return '';
   return '<div class="note warn license-page-warning"><i class="ti ti-key"></i><div><strong>DEMO – chưa kích hoạt.</strong> App vẫn mở bình thường. Để kích hoạt offline, chạy backend và tạo license local cho máy này.</div></div>';
 }
 function renderLicenseAdminBlock(){
+  if(!IS_DESKTOP_APP) return '';
   var s=LICENSE_STATUS||{};
   var active=!!s.activated;
   var rows=[['Trạng thái',licenseModeText(s.mode)],['Tên trường',s.school_name||'Chưa có'],['Chủ sở hữu',s.owner||'Chưa có'],['Hạn dùng',s.valid_until||'Chưa có'],['Mã máy',s.machine_id||'Chưa kiểm tra']];
   return '<section class="data-admin-section license-admin-section"><h3>Trạng thái license</h3><div class="license-status-head '+(active?'active':'demo')+'"><span>'+(active?'Đã kích hoạt':'DEMO – chưa kích hoạt')+'</span><button onclick="loadLicenseStatus()">Kiểm tra license</button></div><div class="license-info-grid">'+rows.map(function(r){return '<div><b>'+r[0]+'</b><span>'+r[1]+'</span></div>';}).join('')+'</div><div class="data-admin-message '+(active?'':'warn')+'">'+(s.message||'Chưa kiểm tra được license. Vui lòng chạy backend.')+'</div></section>';
 }
 function loadLicenseStatus(){
+  if(!IS_DESKTOP_APP){ updateLicenseBadge(); return Promise.resolve(); }
   return fetch(API_BASE+'/api/license/status').then(function(r){return r.json();}).then(function(data){
     LICENSE_STATUS=data||LICENSE_STATUS;
     updateLicenseBadge();
