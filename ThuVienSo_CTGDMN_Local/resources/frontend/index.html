@@ -67,6 +67,7 @@
     <div class="nav-a" data-navid="curriculum" onclick="nav(this,'ct')"><i class="ti ti-books"></i>Chương trình GDMN</div>
     <div class="nav-a" data-navid="school-program" onclick="nav(this,'overview-ct388')"><i class="ti ti-building"></i>Chương trình nhà trường</div>
     <div class="nav-a" data-navid="planning" onclick="nav(this,'kh')"><i class="ti ti-calendar-event"></i>Lập kế hoạch giáo dục</div>
+    <div class="nav-a" data-navid="gdmn-pilot" onclick="nav(this,'gdmn-pilot')"><i class="ti ti-route"></i>Trợ lý 5B &amp; Truy xuất nguồn</div>
     <div class="nav-a" data-navid="library" onclick="nav(this,'baihoc')"><i class="ti ti-puzzle"></i>Thư viện hoạt động</div>
     <div class="nav-a" data-navid="children" onclick="nav(this,'tracker')"><i class="ti ti-user-check"></i>Trẻ và lớp học</div>
     <div class="nav-a" data-navid="assessment" onclick="nav(this,'observation-log')"><i class="ti ti-eye-check"></i>Quan sát – đánh giá</div>
@@ -138,6 +139,15 @@
      demo tĩnh như trước. -->
 <div class="page" id="p-kh">
   <div class="pg-h"><div class="pg-title">Lập kế hoạch giáo dục</div><div class="pg-sub">Đang tải...</div></div>
+</div>
+
+<!-- ──────────────── GDMN PILOT ASSISTANT (plugin) ──────────────── -->
+<!-- Nội dung dựng động bởi renderGdmnPilot() trong main.js. Đây là plugin
+     "gdmn_pilot_plugin" (5B phân giải mục tiêu, mục tiêu năm/tháng, soạn bài
+     7 bước, rà soát, truy xuất nguồn) — dùng dữ liệu YCCĐ thật, không tạo ID
+     nguồn mới, xem GDMN_PILOT_PLUGIN.md. -->
+<div class="page" id="p-gdmn-pilot">
+  <div class="pg-h"><div class="pg-title">Trợ lý 5B &amp; Truy xuất nguồn</div><div class="pg-sub">Đang tải...</div></div>
 </div>
 
 <!-- ──────────────── KH TUẦN ──────────────── -->
@@ -696,7 +706,7 @@
   <span class="sb-spacer"></span>
   <span class="sb-item sb-footer">NGUYỄN THU HIỀN – HỌC BẰNG CHIA SẺ</span>
   <span class="sb-sep">|</span>
-  <span class="sb-item" id="sb-app-version">v1.1.5</span>
+  <span class="sb-item" id="sb-app-version">v1.2.0</span>
 </div>
 
 <!-- AUTH OVERLAY (đăng nhập / đăng ký trường) -->

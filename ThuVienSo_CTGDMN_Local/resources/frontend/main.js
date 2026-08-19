@@ -201,6 +201,7 @@ function nav(el,id){
   if(id==='home') renderHomeDashboard();
   if(id==='superadmin') loadSuperadminSchools(SUPERADMIN_TAB);
   if(id==='kh') renderKH();
+  if(id==='gdmn-pilot') renderGdmnPilot();
 }
 
 function setAge(a,el){
@@ -3639,6 +3640,292 @@ function checkAuthAndBoot(){
       showAuthForm('login');
       showAuthOverlay();
     });
+}
+
+// ─── GDMN Pilot Assistant (plugin gdmn_pilot_plugin) ────────────────────────
+// 5B phân giải mục tiêu → mục tiêu năm → mục tiêu tháng/chủ đề → soạn bài 7
+// bước → rà soát → truy xuất nguồn. Nguồn (năng lực/YCCĐ/chỉ số) luôn lấy từ
+// /api/gdmn-pilot-source (dữ liệu thật trong DB), không cho sửa tay.
+var GP_TAB = 'source';
+var GP_AGE_OPTIONS = [];
+var GP_YCCD_OPTIONS = [];
+var GP_SOURCE = null;
+var GP_SOURCE_NOTE = null;
+var GP_SOURCE_AGE = '';
+var GP_RESULT = { decompose:null, year:null, month:null, lesson:null, review:null, trace:null };
+var GP_AGE_LABEL = {'12-24m':'Nhà trẻ 12-24 tháng','24-36m':'Nhà trẻ 24-36 tháng','3-4y':'Mẫu giáo Bé 3-4 tuổi','4-5y':'Mẫu giáo Nhỡ 4-5 tuổi','5-6y':'Mẫu giáo Lớn 5-6 tuổi'};
+var GP_FIELD_LABEL = {the_chat:'Thể chất',nhan_thuc:'Nhận thức',ngon_ngu:'Ngôn ngữ',tinh_cam_xa_hoi:'Tình cảm - xã hội',nghe_thuat:'Nghệ thuật'};
+var GP_TABS = [['source','1. Chọn nguồn'],['decompose','2. Phân giải 5B'],['year','3. Mục tiêu năm'],['month','4. Mục tiêu tháng/chủ đề'],['lesson','5. Soạn bài'],['review','6. Rà soát'],['trace','7. Truy xuất nguồn']];
+
+function renderGdmnPilot(){
+  var p=document.getElementById('p-gdmn-pilot'); if(!p) return;
+  p.innerHTML='<div class="pg-h"><div class="pg-title">Trợ lý 5B &amp; Truy xuất nguồn</div><div class="pg-sub">Năng lực – YCCĐ – Chỉ số là dữ liệu nguồn khoá; hệ thống chỉ cụ thể hoá mục tiêu và thiết kế cơ hội giáo dục.</div></div>'+
+    '<div class="tabs" id="gp-tabs">'+GP_TABS.map(function(t){return '<button class="tab '+(GP_TAB===t[0]?'on':'')+'" onclick="gpSetTab(\''+t[0]+'\')">'+t[1]+'</button>';}).join('')+'</div>'+
+    '<div id="gp-content"></div>';
+  Promise.all([
+    apiGet('/api/gdmn-pilot-source/age-groups').catch(function(){return [];}),
+    apiGet('/api/gdmn-pilot-source/yccd-options').catch(function(){return [];})
+  ]).then(function(res){
+    GP_AGE_OPTIONS=res[0]; GP_YCCD_OPTIONS=res[1];
+    gpRenderTab();
+  });
+}
+function gpSetTab(tab){ GP_TAB=tab; gpRenderTab(); }
+function gpRenderTab(){
+  var el=document.getElementById('gp-content'); if(!el) return;
+  document.querySelectorAll('#gp-tabs .tab').forEach(function(b,i){b.classList.toggle('on',GP_TABS[i][0]===GP_TAB);});
+  if(GP_TAB==='source') return gpRenderSource(el);
+  if(GP_TAB==='decompose') return gpRenderDecompose(el);
+  if(GP_TAB==='year') return gpRenderYear(el);
+  if(GP_TAB==='month') return gpRenderMonth(el);
+  if(GP_TAB==='lesson') return gpRenderLesson(el);
+  if(GP_TAB==='review') return gpRenderReview(el);
+  if(GP_TAB==='trace') return gpRenderTrace(el);
+}
+function gpSourceCardHtml(){
+  if(!GP_SOURCE) return '<div class="note warn"><i class="ti ti-alert-circle"></i><div>Chưa chọn nguồn. Vào tab "1. Chọn nguồn" trước.</div></div>';
+  var s=GP_SOURCE;
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-lock"></i>Nguồn đã khoá (readOnly)</div></div><div class="card-body">'+
+    '<div class="gp-source-row"><b>Năng lực</b><span>['+escHtml(s.competency_id)+'] '+escHtml(s.competency)+'</span></div>'+
+    '<div class="gp-source-row"><b>YCCĐ</b><span>['+escHtml(s.requirement_id)+'] '+escHtml(s.requirement)+'</span></div>'+
+    '<div class="gp-source-row"><b>Chỉ số</b><span>['+escHtml(s.indicator_id)+'] '+escHtml(s.indicator)+'</span></div>'+
+    (GP_SOURCE_NOTE?'<div class="note info" style="margin-top:8px"><i class="ti ti-info-circle"></i><div>'+escHtml(GP_SOURCE_NOTE)+'</div></div>':'')+
+    '</div></div>';
+}
+function gpRenderSource(el){
+  var ageOpts=GP_AGE_OPTIONS.map(function(a){return '<option value="'+a.plugin_age+'">'+(GP_AGE_LABEL[a.plugin_age]||a.plugin_age)+'</option>';}).join('');
+  var yccdOpts=GP_YCCD_OPTIONS.map(function(y){return '<option value="'+y.yccd_id+'">['+escHtml(y.yccd_code||'')+'] '+escHtml((y.domain_name?y.domain_name+' – ':'')+y.yccd_content.slice(0,70))+'</option>';}).join('');
+  el.innerHTML='<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-target-arrow"></i>Chọn nguồn (Năng lực – YCCĐ thật trong hệ thống)</div></div><div class="card-body">'+
+    '<div class="gp-form-row"><label>Độ tuổi</label><select id="gp-src-age">'+ageOpts+'</select></div>'+
+    '<div class="gp-form-row"><label>YCCĐ</label><select id="gp-src-yccd">'+yccdOpts+'</select></div>'+
+    '<button class="ga-main-btn" onclick="gpBuildSource()"><i class="ti ti-check"></i> Chọn làm nguồn</button>'+
+    '</div></div><div id="gp-source-preview" style="margin-top:12px">'+gpSourceCardHtml()+'</div>';
+}
+function gpBuildSource(){
+  var yccdId=document.getElementById('gp-src-yccd').value;
+  var age=document.getElementById('gp-src-age').value;
+  if(!yccdId||!age){toast('Vui lòng chọn đủ độ tuổi và YCCĐ.');return;}
+  apiGet('/api/gdmn-pilot-source/build?yccd_id='+yccdId+'&age_group='+encodeURIComponent(age)).then(function(d){
+    GP_SOURCE_NOTE=d._note||null; delete d._note;
+    GP_SOURCE=d; GP_SOURCE_AGE=age;
+    document.getElementById('gp-source-preview').innerHTML=gpSourceCardHtml();
+    toast('✅ Đã chọn nguồn.');
+  }).catch(function(e){toast('❌ '+e.message);});
+}
+function gpChildContextFormHtml(prefix){
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-user"></i>Thực trạng trẻ (tuỳ chọn)</div></div><div class="card-body">'+
+    '<div class="gp-form-row"><label>Mức hiện tại</label><input id="'+prefix+'-level" placeholder="VD: mới bắt đầu, đang hình thành..."></div>'+
+    '<div class="gp-form-row"><label>Hứng thú (cách nhau bởi dấu phẩy)</label><input id="'+prefix+'-interests" placeholder="VD: đồ chơi xếp hình, âm nhạc"></div>'+
+    '<div class="gp-form-row"><label>Cần hỗ trợ (cách nhau bởi dấu phẩy)</label><input id="'+prefix+'-support" placeholder="VD: cần nhắc nhiều lần"></div>'+
+    '<div class="gp-form-row"><label>Khác biệt cần lưu ý (cách nhau bởi dấu phẩy)</label><input id="'+prefix+'-diff" placeholder="VD: chậm nói, tăng động nhẹ"></div>'+
+    '<div class="gp-form-row"><label>Ghi chú thêm</label><textarea id="'+prefix+'-notes" rows="2"></textarea></div>'+
+    '</div></div>';
+}
+function gpSplitList(v){ return (v||'').split(',').map(function(x){return x.trim();}).filter(Boolean); }
+function gpChildContextFromForm(prefix){
+  var level=document.getElementById(prefix+'-level').value.trim();
+  var interests=gpSplitList(document.getElementById(prefix+'-interests').value);
+  var support=gpSplitList(document.getElementById(prefix+'-support').value);
+  var diff=gpSplitList(document.getElementById(prefix+'-diff').value);
+  var notes=document.getElementById(prefix+'-notes').value.trim();
+  return {current_level:level||null, interests:interests, needs_support:support, notable_differences:diff, notes:notes||null};
+}
+function gpWarningsHtml(warnings){
+  if(!warnings||!warnings.length) return '';
+  return '<div class="note warn"><i class="ti ti-alert-circle"></i><div>'+warnings.map(escHtml).join('<br>')+'</div></div>';
+}
+function gpLoading(el){ el.insertAdjacentHTML('beforeend','<div class="note info" id="gp-loading"><i class="ti ti-loader"></i><div>Đang gọi Trợ lý AI, vui lòng chờ...</div></div>'); }
+function gpClearLoading(){ var l=document.getElementById('gp-loading'); if(l) l.remove(); }
+
+function gpRenderDecompose(el){
+  var ages=['12-24m','24-36m','3-4y','4-5y','5-6y'];
+  el.innerHTML=gpSourceCardHtml()+
+    (GP_SOURCE?'<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-list-check"></i>Phân giải theo 5B</div></div><div class="card-body">'+
+      '<div class="gp-form-row"><label>Độ tuổi cần phân giải</label><div class="gp-check-row">'+ages.map(function(a){return '<label class="gp-check"><input type="checkbox" value="'+a+'" '+(a===GP_SOURCE_AGE?'checked':'')+'> '+GP_AGE_LABEL[a]+'</label>';}).join('')+'</div></div>'+
+      '</div></div>'+gpChildContextFormHtml('gp-dec')+
+      '<button class="ga-main-btn" onclick="gpRunDecompose()"><i class="ti ti-wand"></i> Phân giải 5B</button>':'')+
+    '<div id="gp-decompose-result" style="margin-top:12px">'+gpDecomposeResultHtml()+'</div>';
+}
+function gpRunDecompose(){
+  var ages=Array.prototype.slice.call(document.querySelectorAll('#gp-content .gp-check input:checked')).map(function(c){return c.value;});
+  if(!ages.length){toast('Chọn ít nhất 1 độ tuổi.');return;}
+  var body={source:GP_SOURCE, target_ages:ages, child_context:gpChildContextFromForm('gp-dec')};
+  var el=document.getElementById('gp-content'); gpLoading(el);
+  apiPost('/api/gdmn-pilot/decompose', body).then(function(d){
+    GP_RESULT.decompose=d;
+    document.getElementById('gp-decompose-result').innerHTML=gpDecomposeResultHtml();
+  }).catch(function(e){toast('❌ '+e.message);}).then(function(){gpClearLoading();});
+}
+function gpDecomposeResultHtml(){
+  var d=GP_RESULT.decompose; if(!d) return '';
+  var rightsLabel={dung_nguon:'Đúng nguồn',dung_ban_chat:'Đúng bản chất',dung_phat_trien:'Đúng phát triển',dung_tre:'Đúng trẻ (quan sát được)',dung_dich:'Đúng đích'};
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-report"></i>Kết quả phân giải</div></div><div class="card-body">'+
+    '<div class="gp-source-row"><b>Bản chất</b><span>'+escHtml(d.analysis.essence)+'</span></div>'+
+    '<div class="gp-source-row"><b>Biểu hiện quan sát được</b><span>'+d.analysis.observable_behaviors.map(escHtml).join('; ')+'</span></div>'+
+    '<div class="gp-source-row"><b>Bối cảnh</b><span>'+escHtml(d.analysis.context_progression)+'</span></div>'+
+    '<div class="gp-source-row"><b>Bổ trợ</b><span>'+escHtml(d.analysis.support_progression)+'</span></div>'+
+    '<h4 style="margin:12px 0 6px">Mục tiêu theo độ tuổi</h4>'+
+    '<table class="kg-table"><tbody>'+d.goals.map(function(g){return '<tr><td style="width:160px">'+(GP_AGE_LABEL[g.age]||g.age)+'</td><td>'+escHtml(g.goal)+'</td></tr>';}).join('')+'</tbody></table>'+
+    '<h4 style="margin:12px 0 6px">Kiểm định 5 Đúng</h4>'+
+    '<div class="gp-rights-grid">'+Object.keys(d.five_rights).map(function(k){return '<span class="gp-right '+(d.five_rights[k]?'ok':'bad')+'"><i class="ti ti-'+(d.five_rights[k]?'circle-check':'circle-x')+'"></i> '+(rightsLabel[k]||k)+'</span>';}).join('')+'</div>'+
+    gpWarningsHtml(d.warnings)+
+    '</div></div>';
+}
+
+function gpRenderYear(el){
+  el.innerHTML=gpSourceCardHtml()+
+    (GP_SOURCE?'<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-calendar-event"></i>Mục tiêu năm</div></div><div class="card-body">'+
+      '<div class="gp-form-row"><label>Độ tuổi</label><select id="gp-year-age">'+GP_AGE_OPTIONS.map(function(a){return '<option value="'+a.plugin_age+'" '+(a.plugin_age===GP_SOURCE_AGE?'selected':'')+'>'+(GP_AGE_LABEL[a.plugin_age]||a.plugin_age)+'</option>';}).join('')+'</select></div>'+
+      '<div class="gp-form-row"><label>Mục tiêu đề xuất (tuỳ chọn)</label><textarea id="gp-year-proposed" rows="2"></textarea></div>'+
+      '</div></div>'+
+      '<button class="ga-main-btn" onclick="gpRunYear()"><i class="ti ti-wand"></i> Tạo mục tiêu năm</button>':'')+
+    '<div id="gp-year-result" style="margin-top:12px">'+gpYearResultHtml()+'</div>';
+}
+function gpRunYear(){
+  var age=document.getElementById('gp-year-age').value;
+  var proposed=document.getElementById('gp-year-proposed').value.trim();
+  var el=document.getElementById('gp-content'); gpLoading(el);
+  apiPost('/api/gdmn-pilot/year-goal', {source:GP_SOURCE, age:age, proposed_goal:proposed||null}).then(function(d){
+    GP_RESULT.year=d;
+    document.getElementById('gp-year-result').innerHTML=gpYearResultHtml();
+  }).catch(function(e){toast('❌ '+e.message);}).then(function(){gpClearLoading();});
+}
+function gpYearResultHtml(){
+  var d=GP_RESULT.year; if(!d) return '';
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-report"></i>Kết quả</div></div><div class="card-body">'+
+    '<div class="gp-source-row"><b>Mục tiêu năm</b><span>'+escHtml(d.year_goal)+'</span></div>'+
+    '<div class="gp-source-row"><b>Căn cứ</b><span>'+escHtml(d.rationale)+'</span></div>'+
+    gpWarningsHtml(d.warnings)+'</div></div>';
+}
+
+function gpRenderMonth(el){
+  el.innerHTML=gpSourceCardHtml()+
+    (GP_SOURCE?'<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-calendar"></i>Mục tiêu tháng/chủ đề</div></div><div class="card-body">'+
+      '<div class="gp-form-row"><label>Mục tiêu năm</label><textarea id="gp-month-yeargoal" rows="2">'+escHtml((GP_RESULT.year&&GP_RESULT.year.year_goal)||'')+'</textarea></div>'+
+      '<div class="gp-form-row"><label>Tháng/chủ đề/dự án</label><input id="gp-month-theme" placeholder="VD: Tháng 9 - Trường mầm non của bé"></div>'+
+      '<div class="gp-form-row"><label>Mục tiêu đề xuất (tuỳ chọn)</label><textarea id="gp-month-proposed" rows="2"></textarea></div>'+
+      '</div></div>'+gpChildContextFormHtml('gp-month')+
+      '<button class="ga-main-btn" onclick="gpRunMonth()"><i class="ti ti-wand"></i> Tạo mục tiêu tháng/chủ đề</button>':'')+
+    '<div id="gp-month-result" style="margin-top:12px">'+gpMonthResultHtml()+'</div>';
+}
+function gpRunMonth(){
+  var yearGoal=document.getElementById('gp-month-yeargoal').value.trim();
+  var theme=document.getElementById('gp-month-theme').value.trim();
+  if(!yearGoal||!theme){toast('Cần có mục tiêu năm và tháng/chủ đề.');return;}
+  var proposed=document.getElementById('gp-month-proposed').value.trim();
+  var body={source:GP_SOURCE, year_goal:yearGoal, month_or_theme:theme, child_context:gpChildContextFromForm('gp-month'), proposed_goal:proposed||null};
+  var el=document.getElementById('gp-content'); gpLoading(el);
+  apiPost('/api/gdmn-pilot/month-goal', body).then(function(d){
+    GP_RESULT.month=d;
+    document.getElementById('gp-month-result').innerHTML=gpMonthResultHtml();
+  }).catch(function(e){toast('❌ '+e.message);}).then(function(){gpClearLoading();});
+}
+function gpMonthResultHtml(){
+  var d=GP_RESULT.month; if(!d) return '';
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-report"></i>Kết quả</div></div><div class="card-body">'+
+    '<div class="gp-source-row"><b>Vì sao ưu tiên</b><span>'+escHtml(d.priority_reason)+'</span></div>'+
+    '<div class="gp-source-row"><b>Mục tiêu tháng/chủ đề</b><span>'+escHtml(d.month_goal)+'</span></div>'+
+    '<div class="gp-source-row"><b>Cơ hội giáo dục</b><span>'+d.opportunities.map(escHtml).join('; ')+'</span></div>'+
+    '<div class="gp-source-row"><b>Minh chứng dự kiến</b><span>'+d.evidence.map(escHtml).join('; ')+'</span></div>'+
+    '<div class="gp-source-row"><b>Điều chỉnh tiếp theo</b><span>'+escHtml(d.next_adjustment)+'</span></div>'+
+    gpWarningsHtml(d.warnings)+'</div></div>';
+}
+
+function gpRenderLesson(el){
+  el.innerHTML=gpSourceCardHtml()+
+    (GP_SOURCE?'<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-notebook"></i>Soạn bài theo 7 bước</div></div><div class="card-body">'+
+      '<div class="gp-form-row"><label>Mục tiêu năm</label><input id="gp-lesson-yeargoal" value="'+escHtml((GP_RESULT.year&&GP_RESULT.year.year_goal)||'')+'"></div>'+
+      '<div class="gp-form-row"><label>Mục tiêu tháng/chủ đề</label><input id="gp-lesson-monthgoal" value="'+escHtml((GP_RESULT.month&&GP_RESULT.month.month_goal)||'')+'"></div>'+
+      '<div class="gp-form-row"><label>Độ tuổi</label><select id="gp-lesson-age">'+GP_AGE_OPTIONS.map(function(a){return '<option value="'+a.plugin_age+'" '+(a.plugin_age===GP_SOURCE_AGE?'selected':'')+'>'+(GP_AGE_LABEL[a.plugin_age]||a.plugin_age)+'</option>';}).join('')+'</select></div>'+
+      '<div class="gp-form-row"><label>Lĩnh vực</label><select id="gp-lesson-field">'+Object.keys(GP_FIELD_LABEL).map(function(k){return '<option value="'+k+'">'+GP_FIELD_LABEL[k]+'</option>';}).join('')+'</select></div>'+
+      '<div class="gp-form-row"><label>Tên hoạt động</label><input id="gp-lesson-title" placeholder="VD: Khám phá lá cây quanh sân trường"></div>'+
+      '<div class="gp-form-row"><label>Thời lượng (phút, tuỳ chọn)</label><input id="gp-lesson-duration" type="number"></div>'+
+      '<div class="gp-form-row"><label>Không gian (tuỳ chọn)</label><input id="gp-lesson-space" placeholder="VD: sân trường, góc chơi..."></div>'+
+      '</div></div>'+gpChildContextFormHtml('gp-lesson')+
+      '<button class="ga-main-btn" onclick="gpRunLesson()"><i class="ti ti-wand"></i> Soạn bài</button>':'')+
+    '<div id="gp-lesson-result" style="margin-top:12px">'+gpLessonResultHtml()+'</div>';
+}
+function gpRunLesson(){
+  var yearGoal=document.getElementById('gp-lesson-yeargoal').value.trim();
+  var monthGoal=document.getElementById('gp-lesson-monthgoal').value.trim();
+  var title=document.getElementById('gp-lesson-title').value.trim();
+  if(!yearGoal||!monthGoal||!title){toast('Cần có mục tiêu năm, mục tiêu tháng và tên hoạt động.');return;}
+  var duration=document.getElementById('gp-lesson-duration').value;
+  var body={
+    source:GP_SOURCE, year_goal:yearGoal, month_goal:monthGoal,
+    age:document.getElementById('gp-lesson-age').value, field:document.getElementById('gp-lesson-field').value,
+    title:title, child_context:gpChildContextFromForm('gp-lesson'),
+    duration_minutes:duration?parseInt(duration,10):null, space:document.getElementById('gp-lesson-space').value.trim()||null
+  };
+  var el=document.getElementById('gp-content'); gpLoading(el);
+  apiPost('/api/gdmn-pilot/lesson', body).then(function(d){
+    GP_RESULT.lesson=d;
+    document.getElementById('gp-lesson-result').innerHTML=gpLessonResultHtml();
+  }).catch(function(e){toast('❌ '+e.message);}).then(function(){gpClearLoading();});
+}
+function gpLessonResultHtml(){
+  var d=GP_RESULT.lesson; if(!d) return '';
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-report"></i>'+escHtml(d.title)+'</div></div><div class="card-body">'+
+    '<div class="gp-source-row"><b>Mục tiêu hoạt động</b><span>'+d.activity_goals.map(escHtml).join('; ')+'</span></div>'+
+    '<div class="gp-source-row"><b>Nội dung</b><span>'+d.content.map(escHtml).join('; ')+'</span></div>'+
+    '<div class="gp-source-row"><b>Môi trường/học liệu</b><span>'+d.environment_and_materials.map(escHtml).join('; ')+'</span></div>'+
+    '<h4 style="margin:12px 0 6px">Tiến trình (Trẻ làm gì? | Giáo viên hỗ trợ gì? | Quan sát gì?)</h4>'+
+    '<table class="kg-table"><thead><tr><th>Giai đoạn</th><th>Trẻ làm gì?</th><th>Giáo viên hỗ trợ gì?</th><th>Quan sát gì?</th></tr></thead><tbody>'+
+    d.phases.map(function(ph){return '<tr><td><b>'+escHtml(ph.phase)+'</b></td><td>'+ph.child_does.map(escHtml).join('<br>')+'</td><td>'+ph.teacher_supports.map(escHtml).join('<br>')+'</td><td>'+ph.observe.map(escHtml).join('<br>')+'</td></tr>';}).join('')+
+    '</tbody></table>'+
+    (d.differentiation&&Object.keys(d.differentiation).length?'<h4 style="margin:12px 0 6px">Phân hoá</h4>'+Object.keys(d.differentiation).map(function(k){return '<div class="gp-source-row"><b>'+escHtml(k)+'</b><span>'+d.differentiation[k].map(escHtml).join('; ')+'</span></div>';}).join(''):'')+
+    '<div class="gp-source-row"><b>Minh chứng</b><span>'+d.evidence.map(escHtml).join('; ')+'</span></div>'+
+    '<div class="gp-source-row"><b>Điều chỉnh sau quan sát</b><span>'+d.adjustment_after_observation.map(escHtml).join('; ')+'</span></div>'+
+    '<h4 style="margin:12px 0 6px">Truy xuất</h4><div class="gp-trace-path">'+d.trace.map(escHtml).join(' → ')+'</div>'+
+    gpWarningsHtml(d.warnings)+'</div></div>';
+}
+
+function gpRenderReview(el){
+  var prefill=GP_RESULT.lesson?[
+    'Mục tiêu hoạt động: '+GP_RESULT.lesson.activity_goals.join('; '),
+    'Trẻ làm gì: '+GP_RESULT.lesson.phases.map(function(p){return p.child_does.join('; ');}).join(' | ')
+  ].join('\n'):'';
+  el.innerHTML='<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-checkup-list"></i>Rà soát giáo án</div></div><div class="card-body">'+
+    '<div class="gp-form-row"><label>Dán nội dung giáo án/mục tiêu cần rà soát</label><textarea id="gp-review-text" rows="6">'+escHtml(prefill)+'</textarea></div>'+
+    '<button class="ga-main-btn" onclick="gpRunReview()"><i class="ti ti-search"></i> Rà soát</button>'+
+    '</div></div><div id="gp-review-result" style="margin-top:12px">'+gpReviewResultHtml()+'</div>';
+}
+function gpRunReview(){
+  var text=document.getElementById('gp-review-text').value.trim();
+  if(!text){toast('Dán nội dung cần rà soát trước.');return;}
+  apiPost('/api/gdmn-pilot/review', {text:text, source:GP_SOURCE, year_goal:(GP_RESULT.year&&GP_RESULT.year.year_goal)||null, month_goal:(GP_RESULT.month&&GP_RESULT.month.month_goal)||null}).then(function(d){
+    GP_RESULT.review=d;
+    document.getElementById('gp-review-result').innerHTML=gpReviewResultHtml();
+  }).catch(function(e){toast('❌ '+e.message);});
+}
+function gpReviewResultHtml(){
+  var d=GP_RESULT.review; if(!d) return '';
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-report"></i>'+escHtml(d.overall)+'</div></div><div class="card-body">'+
+    '<table class="kg-table"><thead><tr><th>Tiêu chí</th><th>Trạng thái</th><th>Chi tiết</th><th>Cách sửa</th></tr></thead><tbody>'+
+    d.issues.map(function(i){var lbl=i.status==='dat'?'Đạt':(i.status==='can_sua'?'Cần sửa':'Thiếu dữ liệu');var cls=i.status==='dat'?'ok':(i.status==='can_sua'?'warn':'bad');return '<tr><td>'+escHtml(i.criterion)+'</td><td><span class="gp-status-badge '+cls+'">'+lbl+'</span></td><td>'+escHtml(i.detail)+'</td><td>'+escHtml(i.fix)+'</td></tr>';}).join('')+
+    '</tbody></table></div></div>';
+}
+
+function gpRenderTrace(el){
+  el.innerHTML=gpSourceCardHtml()+
+    (GP_SOURCE?'<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-route"></i>Truy xuất nguồn</div></div><div class="card-body">'+
+      '<div class="gp-source-row"><b>Mục tiêu năm</b><span>'+escHtml((GP_RESULT.year&&GP_RESULT.year.year_goal)||'(chưa có)')+'</span></div>'+
+      '<div class="gp-source-row"><b>Mục tiêu tháng/chủ đề</b><span>'+escHtml((GP_RESULT.month&&GP_RESULT.month.month_goal)||'(chưa có)')+'</span></div>'+
+      '<div class="gp-form-row"><label>Mục tiêu hoạt động (tuỳ chọn)</label><input id="gp-trace-activity" value="'+escHtml((GP_RESULT.lesson&&GP_RESULT.lesson.activity_goals&&GP_RESULT.lesson.activity_goals[0])||'')+'"></div>'+
+      '<button class="ga-main-btn" onclick="gpRunTrace()"><i class="ti ti-wand"></i> Truy xuất</button>'+
+      '</div></div>':'')+
+    '<div id="gp-trace-result" style="margin-top:12px">'+gpTraceResultHtml()+'</div>';
+}
+function gpRunTrace(){
+  var body={source:GP_SOURCE, year_goal:(GP_RESULT.year&&GP_RESULT.year.year_goal)||null, month_goal:(GP_RESULT.month&&GP_RESULT.month.month_goal)||null, activity_goal:document.getElementById('gp-trace-activity').value.trim()||null};
+  apiPost('/api/gdmn-pilot/trace', body).then(function(d){
+    GP_RESULT.trace=d;
+    document.getElementById('gp-trace-result').innerHTML=gpTraceResultHtml();
+  }).catch(function(e){toast('❌ '+e.message);});
+}
+function gpTraceResultHtml(){
+  var d=GP_RESULT.trace; if(!d) return '';
+  return '<div class="card"><div class="card-hdr"><div class="card-ttl"><i class="ti ti-'+(d.valid?'circle-check':'circle-x')+'"></i>'+(d.valid?'Truy xuất hợp lệ':'Truy xuất chưa đầy đủ')+'</div></div><div class="card-body"><div class="gp-trace-path">'+d.path.map(escHtml).join(' → ')+'</div>'+gpWarningsHtml(d.warnings)+'</div></div>';
 }
 
 window.showAuthForm=showAuthForm;

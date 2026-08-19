@@ -773,4 +773,23 @@
 .app-data-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
 .app-data-actions button{border:none;background:var(--brand-blue);color:#fff;border-radius:18px;padding:8px 11px;font-family:inherit;font-size:12px;font-weight:900;cursor:pointer}
 .app-data-actions button.ghost{background:var(--brand-blue-lt);color:var(--brand-blue)}
+/* GDMN Pilot Assistant (plugin) */
+.gp-form-row{margin-bottom:12px}
+.gp-form-row label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px}
+.gp-form-row input,.gp-form-row select,.gp-form-row textarea{width:100%;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;background:var(--card);color:var(--text)}
+.gp-check-row{display:flex;flex-wrap:wrap;gap:10px}
+.gp-check{display:flex;align-items:center;gap:5px;font-size:12px;background:var(--brand-blue-lt);border-radius:16px;padding:5px 10px}
+.gp-source-row{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px}
+.gp-source-row:last-child{border-bottom:none}
+.gp-source-row b{flex:0 0 150px;color:var(--muted);font-weight:700}
+.gp-source-row span{flex:1;color:var(--text)}
+.gp-rights-grid{display:flex;flex-wrap:wrap;gap:8px}
+.gp-right{display:inline-flex;align-items:center;gap:5px;border-radius:16px;padding:6px 11px;font-size:11.5px;font-weight:700}
+.gp-right.ok{background:var(--gn-lt);color:var(--gn)}
+.gp-right.bad{background:var(--rd-lt);color:var(--rd)}
+.gp-status-badge{display:inline-flex;border-radius:12px;padding:3px 9px;font-size:10.5px;font-weight:900}
+.gp-status-badge.ok{background:var(--gn-lt);color:var(--gn)}
+.gp-status-badge.warn{background:var(--or-lt);color:var(--or)}
+.gp-status-badge.bad{background:var(--rd-lt);color:var(--rd)}
+.gp-trace-path{font-size:12.5px;line-height:1.8;background:var(--brand-blue-lt);border-radius:10px;padding:10px 12px}
 @media(max-width:760px){.app-data-dashboard,.app-age-grid{grid-template-columns:1fr}.app-data-card{min-height:0}}

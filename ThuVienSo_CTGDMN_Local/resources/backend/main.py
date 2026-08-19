@@ -1,10 +1,14 @@
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from backend import db
+from backend.auth import get_current_user
+from backend.gdmn_pilot_claude_adapter import ClaudeStructuredProvider
+from backend.gdmn_pilot_plugin.router import build_router as build_gdmn_pilot_router
+from backend.gdmn_pilot_plugin.service import GDMNPilotService
 from backend.init_db import init_database
 from backend.routers import (
     ai_routes,
@@ -12,6 +16,7 @@ from backend.routers import (
     auth_routes,
     children,
     curriculum,
+    gdmn_pilot_source,
     license_routes,
     plans,
     superadmin_routes,
@@ -39,6 +44,12 @@ app.include_router(ai_routes.router)
 app.include_router(plans.router)
 app.include_router(audit_routes.router)
 app.include_router(superadmin_routes.router)
+app.include_router(gdmn_pilot_source.router, dependencies=[Depends(get_current_user)])
+# Gắn thủ công thay vì gọi gdmn_pilot_plugin.register() để bắt buộc đăng nhập
+# (register() không biết về hệ xác thực của app — nếu để hở, endpoint gọi
+# Claude API bằng key dùng chung của app sẽ bị lộ cho người chưa đăng nhập).
+_gdmn_pilot_service = GDMNPilotService(ClaudeStructuredProvider())
+app.include_router(build_gdmn_pilot_router(_gdmn_pilot_service), dependencies=[Depends(get_current_user)])
 
 
 @app.on_event("startup")
